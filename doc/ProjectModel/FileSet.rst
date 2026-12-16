@@ -5,9 +5,19 @@ FileSet
 
 Generic description of an EDA file set (group of files).
 
-.. todo::
+Creating a top-level file set with a project registers it in the project's default design. The design can then select it
+as its default file set by object or by name:
 
-   Write documentation.
+.. code-block:: python
+
+   from pyEDAA.ProjectModel import FileSet, Project
+
+   project = Project("example")
+   sources = FileSet("sources", project=project)
+   project.DefaultDesign.DefaultFileSet = sources
+
+For a standalone file set, assigning its ``Project`` later registers it in the same way. To use a different design, pass
+``design=`` when creating the file set or call that design's ``AddFileSet`` method.
 
 
 .. rubric:: Class Relationship

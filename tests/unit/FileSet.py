@@ -73,6 +73,8 @@ class Instantiate(Testcase):
 		fileset = FileSet("fileset", project=project)
 
 		self.assertIs(project, fileset.Project)
+		self.assertIs(project.DefaultDesign, fileset.Design)
+		self.assertIs(fileset, project.DefaultDesign.FileSets["fileset"])
 
 	def test_WithVHDLLibrary(self) -> None:
 		vhdlLibrary = VHDLLibrary("library")
@@ -198,6 +200,19 @@ class Properties(Testcase):
 		fileset.Project = project
 
 		self.assertIs(project, fileset.Project)
+		self.assertIs(project.DefaultDesign, fileset.Design)
+		self.assertIs(fileset, project.DefaultDesign.FileSets["fileset"])
+
+	def test_SetDifferentProject(self) -> None:
+		project = Project("project")
+		otherProject = Project("other")
+		fileset = FileSet("fileset", project=project)
+
+		with self.assertRaisesRegex(Exception, "project"):
+			fileset.Project = otherProject
+		self.assertIs(project, fileset.Project)
+		self.assertIs(fileset, project.DefaultDesign.FileSets["fileset"])
+		self.assertNotIn("fileset", otherProject.DefaultDesign.FileSets)
 
 	def test_SetDesignLater(self) -> None:
 		design =  Design("design")

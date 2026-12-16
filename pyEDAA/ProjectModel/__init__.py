@@ -732,6 +732,8 @@ class FileSet(metaclass=ExtendedType, slots=True):
 
 		if design is not None:
 			design._fileSets[name] = self
+		elif project is not None and parent is None:
+			project.DefaultDesign.AddFileSet(self)
 
 		self._attributes =      {}
 		self._vhdlLibraries =   {}
@@ -768,7 +770,12 @@ class FileSet(metaclass=ExtendedType, slots=True):
 
 	@Project.setter
 	def Project(self, value: 'Project') -> None:
-		self._project = value
+		if value is not None and self._design is None and self._parent is None:
+			value.DefaultDesign.AddFileSet(self)
+		elif self._design is not None and self._design.Project is not None and self._design.Project is not value:
+			raise Exception("The project is not identical to the project of the assigned design.")
+		else:
+			self._project = value
 
 	@property
 	def Design(self) -> Nullable['Design']:
@@ -1459,7 +1466,7 @@ class Design(metaclass=ExtendedType, slots=True):
 
 			self._defaultFileSet = self._fileSets[value]
 		elif isinstance(value, FileSet):
-			if value not in self.FileSets:
+			if self._fileSets.get(value.Name) is not value:
 				raise Exception(f"Fileset '{value}' is not associated to this design.")
 
 			self._defaultFileSet = value
