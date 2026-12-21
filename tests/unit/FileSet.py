@@ -74,7 +74,19 @@ class Instantiate(Testcase):
 
 		self.assertIs(project, fileset.Project)
 		self.assertIs(project.DefaultDesign, fileset.Design)
+		self.assertIs(project.DefaultDesign, fileset.Parent)
 		self.assertIs(fileset, project.DefaultDesign.FileSets["fileset"])
+
+	def test_WithProjectDuplicateName(self) -> None:
+		project = Project("project")
+		design = project.DefaultDesign
+		default = design.DefaultFileSet
+
+		with self.assertRaisesRegex(Exception, "already contains a fileset named 'default'"):
+			FileSet("default", project=project)
+
+		self.assertIs(default, design.FileSets["default"])
+		self.assertIs(default, design.DefaultFileSet)
 
 	def test_WithVHDLLibrary(self) -> None:
 		vhdlLibrary = VHDLLibrary("library")
@@ -201,7 +213,22 @@ class Properties(Testcase):
 
 		self.assertIs(project, fileset.Project)
 		self.assertIs(project.DefaultDesign, fileset.Design)
+		self.assertIs(project.DefaultDesign, fileset.Parent)
 		self.assertIs(fileset, project.DefaultDesign.FileSets["fileset"])
+
+	def test_SetProjectDuplicateName(self) -> None:
+		project = Project("project")
+		design = project.DefaultDesign
+		sources = FileSet("sources", project=project)
+		duplicate = FileSet("sources")
+
+		with self.assertRaisesRegex(Exception, "already contains a fileset named 'sources'"):
+			duplicate.Project = project
+
+		self.assertIs(sources, design.FileSets["sources"])
+		self.assertIsNone(duplicate.Project)
+		self.assertIsNone(duplicate.Design)
+		self.assertIsNone(duplicate.Parent)
 
 	def test_SetDifferentProject(self) -> None:
 		project = Project("project")
