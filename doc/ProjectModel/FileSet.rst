@@ -5,8 +5,8 @@ FileSet
 
 Generic description of an EDA file set (group of files).
 
-Creating a top-level file set with a project registers it in the project's default design. The design can then select it
-as its default file set by object or by name:
+Creating a top-level file set with a project registers it in the project's default design. You can select a registered
+file set as the default by object or by name.
 
 .. code-block:: python
 
@@ -16,11 +16,14 @@ as its default file set by object or by name:
    sources = FileSet("sources", project=project)
    project.DefaultDesign.DefaultFileSet = sources
 
-Assigning ``Project`` to a standalone file set later has the same effect. Both forms call ``Design.AddFileSet``, which
-sets the design as the file set's parent and rejects duplicate names. Every new design already has a file set named
-``default``. Use ``design.FileSets["default"]`` to access it instead of creating a second one.
+Assigning ``Project`` to a standalone file set later has the same effect. To choose a specific design, pass ``design=``
+when creating the file set or call ``design.AddFileSet`` with a standalone file set. All these forms use
+``Design.AddFileSet``, which sets the parent and rejects duplicate names. Every new design already has a file set named
+``default``. Use ``design.FileSets["default"]`` to access it.
 
-To use a different design, pass ``design=`` when creating the file set or call that design's ``AddFileSet`` method.
+A file set can have only one parent. To nest a file set, pass ``parent=`` when creating it or add a standalone file set
+to its parent. Nested file sets appear in their parent's ``FileSets`` dictionary. Only top-level file sets can serve as
+a design's default.
 
 
 .. rubric:: Class Relationship
@@ -48,7 +51,7 @@ Condensed definition of class :class:`~pyEDAA.ProjectModel.FileSet`
      _project:     Nullable['Project']
      _design:      Nullable['Design']
      _directory:   Nullable[Path]
-     _parent:      Nullable['FileSet']
+     _parent:      Nullable[Union['FileSet', 'Design']]
      _fileSets:    Dict[str, 'FileSet']
      _files:       List[File]
 
@@ -92,9 +95,9 @@ Condensed definition of class :class:`~pyEDAA.ProjectModel.FileSet`
      def ResolvedPath(self) -> Path:
 
      @property
-     def Parent(self) -> Nullable['FileSet']:
+     def Parent(self) -> Nullable[Union['FileSet', 'Design']]:
      @Parent.setter
-     def Parent(self, value: 'FileSet') -> None:
+     def Parent(self, value: Union['FileSet', 'Design']) -> None:
 
      @property
      def FileSets(self) -> Dict[str, 'FileSet']:

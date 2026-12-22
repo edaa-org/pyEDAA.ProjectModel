@@ -686,7 +686,7 @@ class FileSet(metaclass=ExtendedType, slots=True):
 	_project:         Nullable['Project']
 	_design:          Nullable['Design']
 	_directory:       pathlib_Path
-	_parent:          Nullable['FileSet']
+	_parent:          Nullable[Union['FileSet', 'Design']]
 	_fileSets:        Dict[str, 'FileSet']
 	_files:           List[File]
 	_set:             Set
@@ -714,26 +714,13 @@ class FileSet(metaclass=ExtendedType, slots=True):
 	) -> None:
 		self._name =      name
 		self._topLevel =  topLevel
-		if project is not None:
-			self._project = project
-			self._design =  design if design is not None else project.DefaultDesign
-
-		elif design is not None:
-			self._project = design._project
-			self._design =  design
-		else:
-			self._project = None
-			self._design =  None
+		self._project =   project
+		self._design =    None
 		self._directory = directory
-		self._parent =    parent
+		self._parent =    None
 		self._fileSets =  {}
 		self._files =     []
 		self._set =     set()
-
-		if design is not None:
-			design._fileSets[name] = self
-		elif project is not None and parent is None:
-			project.DefaultDesign.AddFileSet(self)
 
 		self._attributes =      {}
 		self._vhdlLibraries =   {}
@@ -744,6 +731,17 @@ class FileSet(metaclass=ExtendedType, slots=True):
 		self._verilogVersion =  verilogVersion
 		self._svVersion =       svVersion
 		self._srdlVersion =     srdlVersion
+
+		if parent is not None:
+			if design is not None:
+				self.Design = design
+			elif project is not None and parent.Design is None:
+				self.Design = project.DefaultDesign
+			parent.AddFileSet(self)
+		elif design is not None:
+			design.AddFileSet(self)
+		elif project is not None:
+			project.DefaultDesign.AddFileSet(self)
 
 	@property
 	def Name(self) -> str:
@@ -791,11 +789,21 @@ class FileSet(metaclass=ExtendedType, slots=True):
 
 	@Design.setter
 	def Design(self, value: 'Design') -> None:
-		self._design = value
-		if self._project is None:
-			self._project = value._project
-		elif self._project is not value._project:
-			raise Exception("The design's project is not identical to the already assigned project.")
+		# Check the entire hierarchy before linking any of its filesets.
+		for fileSet in self._iterFileSets():
+			if fileSet._project is not None and fileSet._project is not value._project:
+				raise Exception("The design's project is not identical to the already assigned project.")
+			if fileSet._design is not None and fileSet._design is not value:
+				raise Exception("Fileset is already associated with another design.")
+
+		for fileSet in self._iterFileSets():
+			fileSet._design = value
+			fileSet._project = value._project
+
+	def _iterFileSets(self) -> Generator['FileSet', None, None]:
+		yield self
+		for fileSet in self._fileSets.values():
+			yield from fileSet._iterFileSets()
 
 	@property
 	def Directory(self) -> pathlib_Path:
@@ -830,16 +838,14 @@ class FileSet(metaclass=ExtendedType, slots=True):
 				return pathlib_Path(path_relpath(directory, pathlib_Path.cwd()))
 
 	@property
-	def Parent(self) -> Nullable['FileSet']:
-		"""Property setting or returning the parent fileset this fileset is used in."""
+	def Parent(self) -> Nullable[Union['FileSet', 'Design']]:
+		"""Property setting or returning the parent fileset or design."""
 		return self._parent
 
 	@Parent.setter
-	def Parent(self, value: 'FileSet') -> None:
-		self._parent = value
-		value._fileSets[self._name] = self
-		# TODO: check it it already exists
-		# QUESTION: make an Add fileset method?
+	def Parent(self, value: Union['FileSet', 'Design']) -> None:
+		if self._parent is not value:
+			value.AddFileSet(self)
 
 	@property
 	def FileSets(self) -> Dict[str, 'FileSet']:
@@ -885,11 +891,15 @@ class FileSet(metaclass=ExtendedType, slots=True):
 		"""
 		if not isinstance(fileSet, FileSet):
 			raise ValueError("Parameter 'fileSet' is not of type ProjectModel.FileSet.")
-		elif fileSet in self._fileSets:
-			raise Exception("Sub-fileset already contains this fileset.")
-		elif fileSet.Name in self._fileSets.keys():
+		elif fileSet.Name in self._fileSets:
 			raise Exception(f"Fileset already contains a sub-fileset named '{fileSet.Name}'.")
+		elif fileSet._parent is not None:
+			raise Exception("Fileset already has a parent.")
+		elif self in fileSet._iterFileSets():
+			raise Exception("A fileset cannot contain itself.")
 
+		if self.Design is not None:
+			fileSet.Design = self.Design
 		self._fileSets[fileSet.Name] = fileSet
 		fileSet._parent = self
 
@@ -1594,13 +1604,13 @@ class Design(metaclass=ExtendedType, slots=True):
 	def AddFileSet(self, fileSet: FileSet) -> None:
 		if not isinstance(fileSet, FileSet):
 			raise ValueError("Parameter 'fileSet' is not of type ProjectModel.FileSet.")
-		elif fileSet in self._fileSets:
-			raise Exception("Design already contains this fileset.")
-		elif fileSet.Name in self._fileSets.keys():
+		elif fileSet.Name in self._fileSets:
 			raise Exception(f"Design already contains a fileset named '{fileSet.Name}'.")
+		elif fileSet._parent is not None:
+			raise Exception("Fileset already has a parent.")
 
-		self._fileSets[fileSet.Name] = fileSet
 		fileSet.Design = self
+		self._fileSets[fileSet.Name] = fileSet
 		fileSet._parent = self
 
 	def AddFileSets(self, fileSets: Iterable[FileSet]) -> None:
