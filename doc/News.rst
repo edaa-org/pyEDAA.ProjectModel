@@ -7,6 +7,21 @@ See :gh:`pyEDAA.ProjectModel Release Pages <edaa-org/pyEDAA.ProjectModel/release
 release.
 
 
+Version 0.8.0 (2026)
+********************
+
+.. topic:: :gh:`v0.8.0 - unreleased <edaa-org/pyEDAA.ProjectModel/releases/v0.8.0>`
+
+   .. rubric:: Changes
+
+   * pyTooling 10.10 and pyVHDLModel 0.47 are required.
+
+   .. rubric:: Documentation
+
+   * The documentation is built with pyTooling.Sphinx 1.4 and its common style. The dependency tables read the license
+     overrides shared by every repository.
+
+
 Version 0.7.0 (2026)
 ********************
 
