@@ -65,14 +65,53 @@ class Instantiate(Testcase):
 		self.assertIsNotNone(fileset)
 		self.assertEqual(filesetName, fileset.Name)
 		self.assertIs(design, fileset.Design)
-#		self.assertIs(fileset, design[filesetName])
+		self.assertIs(design, fileset.Parent)
+		self.assertIs(fileset, design.FileSets[filesetName])
 		self.assertEqual(0, len(fileset._files))
+
+	def test_WithDesignDuplicateName(self) -> None:
+		design = Project("project").DefaultDesign
+		default = design.DefaultFileSet
+
+		with self.assertRaisesRegex(Exception, "already contains a fileset named 'default'"):
+			FileSet("default", design=design)
+
+		self.assertIs(default, design.FileSets["default"])
+		self.assertIs(default, design.DefaultFileSet)
+		self.assertIs(design, default.Parent)
+
+	def test_WithDesignAndParent(self) -> None:
+		project = Project("project")
+		design = Design("other", project=project)
+		parent = design.DefaultFileSet
+		child = FileSet("child", design=design, parent=parent)
+
+		self.assertIs(child, parent.FileSets["child"])
+		self.assertIs(parent, child.Parent)
+		self.assertIs(design, child.Design)
+		self.assertIs(project, child.Project)
+		self.assertNotIn("child", design.FileSets)
+		self.assertNotIn("child", project.DefaultDesign.FileSets)
 
 	def test_WithProject(self) -> None:
 		project = Project("project")
 		fileset = FileSet("fileset", project=project)
 
 		self.assertIs(project, fileset.Project)
+		self.assertIs(project.DefaultDesign, fileset.Design)
+		self.assertIs(project.DefaultDesign, fileset.Parent)
+		self.assertIs(fileset, project.DefaultDesign.FileSets["fileset"])
+
+	def test_WithProjectDuplicateName(self) -> None:
+		project = Project("project")
+		design = project.DefaultDesign
+		default = design.DefaultFileSet
+
+		with self.assertRaisesRegex(Exception, "already contains a fileset named 'default'"):
+			FileSet("default", project=project)
+
+		self.assertIs(default, design.FileSets["default"])
+		self.assertIs(default, design.DefaultFileSet)
 
 	def test_WithVHDLLibrary(self) -> None:
 		vhdlLibrary = VHDLLibrary("library")
@@ -142,6 +181,64 @@ class Operations(Testcase):
 		self.assertIn("subfileset", fileset.FileSets)
 		self.assertEqual(subFileSet, fileset.FileSets["subfileset"])
 
+		with self.assertRaisesRegex(Exception, "cannot contain itself"):
+			subFileSet.AddFileSet(fileset)
+		self.assertIsNone(fileset.Parent)
+
+	def test_RejectSecondParent(self) -> None:
+		project = Project("project")
+		design = project.DefaultDesign
+		parent = design.DefaultFileSet
+		child = FileSet("child", project=project)
+		file = File(Path("child.v"))
+		child.AddFile(file)
+
+		with self.assertRaisesRegex(Exception, "parent"):
+			parent.AddFileSet(child)
+		with self.assertRaisesRegex(Exception, "parent"):
+			child.Parent = parent
+
+		self.assertIs(design, child.Parent)
+		self.assertNotIn("child", parent.FileSets)
+		self.assertEqual(2, design.TotalFileSetCount)
+		self.assertListEqual([file], list(design.Files()))
+
+	def test_RejectSecondDesign(self) -> None:
+		project = Project("project")
+		design = project.DefaultDesign
+		other = Design("other", project=project)
+		fileset = FileSet("sources")
+		fileset.Project = project
+
+		with self.assertRaisesRegex(Exception, "parent"):
+			other.AddFileSet(fileset)
+		with self.assertRaisesRegex(Exception, "another design"):
+			fileset.Design = other
+
+		self.assertIs(design, fileset.Design)
+		self.assertIs(design, fileset.Parent)
+		self.assertIs(fileset, design.FileSets["sources"])
+		self.assertNotIn("sources", other.FileSets)
+
+	def test_RejectMismatchedProject(self) -> None:
+		project = Project("project")
+		other = Project("other").DefaultDesign
+
+		with self.assertRaisesRegex(Exception, "project"):
+			FileSet("sources", project=project, design=other)
+
+		self.assertNotIn("sources", project.DefaultDesign.FileSets)
+		self.assertNotIn("sources", other.FileSets)
+
+		fileset = FileSet("sources")
+		fileset.Design = project.DefaultDesign
+		with self.assertRaisesRegex(Exception, "project"):
+			other.AddFileSet(fileset)
+
+		self.assertIs(project, fileset.Project)
+		self.assertIs(project.DefaultDesign, fileset.Design)
+		self.assertNotIn("sources", other.FileSets)
+
 	def test_AddFileSets(self) -> None:
 		subFileSet = FileSet("subfileset")
 		subFileSets = (subFileSet, )
@@ -198,6 +295,62 @@ class Properties(Testcase):
 		fileset.Project = project
 
 		self.assertIs(project, fileset.Project)
+		self.assertIs(project.DefaultDesign, fileset.Design)
+		self.assertIs(project.DefaultDesign, fileset.Parent)
+		self.assertIs(fileset, project.DefaultDesign.FileSets["fileset"])
+
+	def test_SetProjectWithChildren(self) -> None:
+		project = Project("project")
+		parent = FileSet("parent")
+		child = FileSet("child", parent=parent)
+		parent.Project = project
+
+		self.assertIs(project, child.Project)
+		self.assertIs(project.DefaultDesign, child.Design)
+		self.assertIs(parent, child.Parent)
+		self.assertNotIn("child", project.DefaultDesign.FileSets)
+		project.Validate()
+
+	def test_RejectProjectConflictingWithChild(self) -> None:
+		project = Project("project")
+		other = Project("other")
+		parent = FileSet("parent")
+		child = FileSet("child", parent=parent, project=other)
+
+		with self.assertRaisesRegex(Exception, "project"):
+			parent.Project = project
+
+		self.assertIsNone(parent.Project)
+		self.assertIsNone(parent.Design)
+		self.assertIsNone(parent.Parent)
+		self.assertNotIn("parent", project.DefaultDesign.FileSets)
+		self.assertIs(other, child.Project)
+		self.assertIs(parent, child.Parent)
+
+	def test_SetProjectDuplicateName(self) -> None:
+		project = Project("project")
+		design = project.DefaultDesign
+		sources = FileSet("sources", project=project)
+		duplicate = FileSet("sources")
+
+		with self.assertRaisesRegex(Exception, "already contains a fileset named 'sources'"):
+			duplicate.Project = project
+
+		self.assertIs(sources, design.FileSets["sources"])
+		self.assertIsNone(duplicate.Project)
+		self.assertIsNone(duplicate.Design)
+		self.assertIsNone(duplicate.Parent)
+
+	def test_SetDifferentProject(self) -> None:
+		project = Project("project")
+		otherProject = Project("other")
+		fileset = FileSet("fileset", project=project)
+
+		with self.assertRaisesRegex(Exception, "project"):
+			fileset.Project = otherProject
+		self.assertIs(project, fileset.Project)
+		self.assertIs(fileset, project.DefaultDesign.FileSets["fileset"])
+		self.assertNotIn("fileset", otherProject.DefaultDesign.FileSets)
 
 	def test_SetDesignLater(self) -> None:
 		design =  Design("design")

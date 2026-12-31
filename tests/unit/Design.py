@@ -37,7 +37,7 @@ from pyTooling.Testing   import Testcase
 from pySVModel           import SystemVerilogVersion
 from pyVHDLModel         import VHDLVersion
 
-from pyEDAA.ProjectModel import Design, File, Project, Attribute
+from pyEDAA.ProjectModel import Design, File, FileSet, Project, Attribute
 
 
 if __name__ == "__main__": # pragma: no cover
@@ -80,6 +80,21 @@ class Instantiate(Testcase):
 
 
 class Properties(Testcase):
+	def test_SelectDefaultFileSet(self) -> None:
+		design = Design("design")
+		fileset = FileSet("sources")
+		design.AddFileSet(fileset)
+
+		design.DefaultFileSet = fileset
+		self.assertIs(fileset, design.DefaultFileSet)
+		design.DefaultFileSet = "default"
+		self.assertIs(design.FileSets["default"], design.DefaultFileSet)
+
+		foreign = FileSet("sources", design=Design("other"))
+		with self.assertRaisesRegex(Exception, "not associated to this design"):
+			design.DefaultFileSet = foreign
+		self.assertIs(design.FileSets["default"], design.DefaultFileSet)
+
 	def test_SetProjectLater(self) -> None:
 		project = Project("project")
 		design = Design("design")

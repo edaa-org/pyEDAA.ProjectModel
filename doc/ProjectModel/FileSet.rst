@@ -5,9 +5,25 @@ FileSet
 
 Generic description of an EDA file set (group of files).
 
-.. todo::
+Creating a top-level file set with a project registers it in the project's default design. You can select a registered
+file set as the default by object or by name.
 
-   Write documentation.
+.. code-block:: python
+
+   from pyEDAA.ProjectModel import FileSet, Project
+
+   project = Project("example")
+   sources = FileSet("sources", project=project)
+   project.DefaultDesign.DefaultFileSet = sources
+
+Assigning ``Project`` to a standalone file set later has the same effect. To choose a specific design, pass ``design=``
+when creating the file set or call ``design.AddFileSet`` with a standalone file set. All these forms use
+``Design.AddFileSet``, which sets the parent and rejects duplicate names. Every new design already has a file set named
+``default``. Use ``design.FileSets["default"]`` to access it.
+
+A file set can have only one parent. To nest a file set, pass ``parent=`` when creating it or add a standalone file set
+to its parent. Nested file sets appear in their parent's ``FileSets`` dictionary. Only top-level file sets can serve as
+a design's default.
 
 
 .. rubric:: Class Relationship
@@ -35,7 +51,7 @@ Condensed definition of class :class:`~pyEDAA.ProjectModel.FileSet`
      _project:     Nullable['Project']
      _design:      Nullable['Design']
      _directory:   Nullable[Path]
-     _parent:      Nullable['FileSet']
+     _parent:      Nullable[Union['FileSet', 'Design']]
      _fileSets:    Dict[str, 'FileSet']
      _files:       List[File]
 
@@ -79,9 +95,9 @@ Condensed definition of class :class:`~pyEDAA.ProjectModel.FileSet`
      def ResolvedPath(self) -> Path:
 
      @property
-     def Parent(self) -> Nullable['FileSet']:
+     def Parent(self) -> Nullable[Union['FileSet', 'Design']]:
      @Parent.setter
-     def Parent(self, value: 'FileSet') -> None:
+     def Parent(self, value: Union['FileSet', 'Design']) -> None:
 
      @property
      def FileSets(self) -> Dict[str, 'FileSet']:
